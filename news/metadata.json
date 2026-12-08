@@ -1,12 +1,12 @@
 [
   {
-    "id": "developer-update-2026-10",
-    "Title": "A note from the FI TUNE developer",
-    "Description": "We are working on quieter update reminders, improving Discord account connections, and making in-app project links clearer. Thank you for reporting issues and helping FI TUNE improve.",
+    "id": "developer-update-2026-11",
+    "Title": "FI TUNE 2.0.0 is here",
+    "Description": "FI TUNE 2.0.0 adds playback recovery, optional glass styling, refreshed branding, a wave-style AOD player, and update checks. If 1.0.4 doesn't list it, download 2.0.0 from GitHub and install over the existing app; no uninstall is needed.",
     "ImageURL": [],
-    "Important": false,
+    "Important": true,
     "Author": "FI TUNE Developer",
-    "Date": 1793448000000
+    "Date": 1794730877000
   },
   {
     "id": "playback-fix-2026-11",
@@ -16,14 +16,5 @@
     "Important": true,
     "Author": "FI TUNE Developer",
     "Date": 1793962317281
-  },
-  {
-    "id": "developer-update-2026-11",
-    "Title": "FI TUNE 2.0.0 is here",
-    "Description": "FI TUNE 2.0.0 brings playback recovery, optional glass styling, refreshed branding, a wave-style AOD player, and update checks. If 2.0.0 isn't listed in Settings > Updates, download it from GitHub and install over 1.0.4.",
-    "ImageURL": [],
-    "Important": true,
-    "Author": "FI TUNE Developer",
-    "Date": 1794730877000
   }
 ]
