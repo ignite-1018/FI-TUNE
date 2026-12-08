@@ -51,7 +51,10 @@ def main() -> None:
                 names.append(author)
 
     if not contributors:
-        raise RuntimeError("No translation credits found in Git history")
+        if not OUTPUT.is_file():
+            OUTPUT.write_text("[]\n", encoding="utf-8")
+        print("No translation credits found in Git history; keeping the existing credits file")
+        return
     data = [
         {"qualifier": language, "contributors": contributors[language]}
         for language in sorted(contributors)
