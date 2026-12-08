@@ -19,6 +19,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -83,6 +84,7 @@ import moe.rukamori.archivetune.constants.DefaultLibraryFilterOrderPreference
 import moe.rukamori.archivetune.constants.DefaultOpenTabKey
 import moe.rukamori.archivetune.constants.DisableAnimationsKey
 import moe.rukamori.archivetune.constants.DisableBlurKey
+import moe.rukamori.archivetune.constants.LiquidGlassEnabledKey
 import moe.rukamori.archivetune.constants.DynamicThemeKey
 import moe.rukamori.archivetune.constants.FontPreferenceKey
 import moe.rukamori.archivetune.constants.ForceHighRefreshRateKey
@@ -261,6 +263,8 @@ fun AppearanceSettings(navController: NavController) {
         }
     }
     val (disableBlur, onDisableBlurChange) = rememberPreference(DisableBlurKey, defaultValue = false)
+    val (liquidGlassEnabled, onLiquidGlassEnabledChange) =
+        rememberPreference(LiquidGlassEnabledKey, defaultValue = true)
     val (disableAnimations, onDisableAnimationsChange) =
         rememberPreference(
             DisableAnimationsKey,
@@ -636,7 +640,13 @@ fun AppearanceSettings(navController: NavController) {
                     PreferenceEntry(
                         title = { Text(stringResource(R.string.app_icon)) },
                         description = stringResource(R.string.app_icon_description),
-                        icon = { Icon(painterResource(R.drawable.app_icon_small), null) },
+                        icon = {
+                            Image(
+                                painter = painterResource(R.drawable.fitune_logo),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
                         onClick = { navController.navigate("settings/appearance/icon") },
                     )
                 }
@@ -663,6 +673,16 @@ fun AppearanceSettings(navController: NavController) {
                         icon = { Icon(painterResource(R.drawable.contrast), null) },
                         checked = pureBlack,
                         onCheckedChange = onPureBlackChange,
+                    )
+                }
+
+                item {
+                    SwitchPreference(
+                        title = { Text(stringResource(R.string.liquid_glass)) },
+                        description = stringResource(R.string.liquid_glass_desc),
+                        icon = { Icon(painterResource(R.drawable.gradient), null) },
+                        checked = liquidGlassEnabled,
+                        onCheckedChange = onLiquidGlassEnabledChange,
                     )
                 }
 

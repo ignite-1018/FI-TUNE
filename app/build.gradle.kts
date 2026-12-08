@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.gradle.api.tasks.Copy
 import java.util.Properties
 
 plugins {
@@ -39,6 +40,7 @@ val githubUpdatesAvailable =
     (
         System.getenv("ENABLE_GITHUB_UPDATES")
             ?: localProperties.getProperty("ENABLE_GITHUB_UPDATES")
+            ?: "true"
         ).trimToNull()?.equals("true", ignoreCase = true) == true
 val togetherServerUrl =
     System.getenv("TOGETHER_SERVER_URL").trimToNull()
@@ -61,10 +63,29 @@ val discordApplicationId =
     (
         localProperties.getProperty("DISCORD_APPLICATION_ID")
             ?: System.getenv("DISCORD_APPLICATION_ID")
-            ?: ""
+            ?: "1502616450546925608"
         ).trim()
-val discordApplicationIdLong = discordApplicationId.toLongOrNull() ?: 0L
+val discordApplicationIdLong = discordApplicationId.toLongOrNull() ?: 1502616450546925608L
 val discordRedirectScheme = "discord-$discordApplicationId"
+val discordSdkRoot =
+    rootProject.file(
+        localProperties.getProperty("DISCORD_SOCIAL_SDK_ROOT")
+            ?: System.getenv("DISCORD_SOCIAL_SDK_ROOT")
+            ?: "DiscordSocialSdk-1.10.19337/discord_social_sdk",
+    )
+val discordSdkAar = discordSdkRoot.resolve("lib/release/discord_partner_sdk.aar")
+val discordSdkAvailable =
+    discordSdkAar.isFile &&
+        discordSdkRoot.resolve("include/discordpp.h").isFile &&
+        discordSdkRoot.resolve("include/cdiscord.h").isFile
+val discordSdkNativeOutput = layout.buildDirectory.dir("generated/discordSocialSdk")
+val extractDiscordSdkNativeLibs by tasks.registering(Copy::class) {
+    onlyIf { discordSdkAvailable }
+    from(zipTree(discordSdkAar)) {
+        include("jni/**")
+    }
+    into(discordSdkNativeOutput)
+}
 val releaseKeystoreFile =
     System.getenv("RELEASE_KEYSTORE_PATH").trimToNull()?.let { file(it) }
         ?: file("keystore/release.keystore")
@@ -88,11 +109,23 @@ android {
     applicationId = "com.fitune.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 8
+        versionName = "2.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        buildConfigField("boolean", "DISCORD_SOCIAL_SDK_AVAILABLE", discordSdkAvailable.toString())
+        if (discordSdkAvailable) {
+            externalNativeBuild {
+                cmake {
+                    arguments +=
+                        listOf(
+                            "-DDISCORD_SDK_INCLUDE_DIR=${discordSdkRoot.resolve("include").absolutePath.replace("\\", "/")}",
+                            "-DDISCORD_SDK_JNI_DIR=${discordSdkNativeOutput.get().dir("jni").asFile.absolutePath.replace("\\", "/")}",
+                        )
+                }
+            }
+        }
 
         val lastfmApiKey =
             localProperties.getProperty("LASTFM_API_KEY")
@@ -130,6 +163,7 @@ android {
         if (nightlyVersionName.isNotEmpty()) {
             versionName = nightlyVersionName
         }
+
         buildConfigField("String", "DISTRIBUTION", "\"gms\"")
         buildConfigField("boolean", "UPDATER_AVAILABLE", githubUpdatesAvailable.toString())
         buildConfigField("String", "GITHUB_OWNER", githubOwner.asBuildConfigString())
@@ -149,6 +183,21 @@ android {
                 ?: githubRepo
         buildConfigField("String", "RELEASE_GITHUB_OWNER", releaseGithubOwner.asBuildConfigString())
         buildConfigField("String", "RELEASE_GITHUB_REPO", releaseGithubRepo.asBuildConfigString())
+    }
+
+    if (discordSdkAvailable) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+    }
+
+    tasks.configureEach {
+        if (name.startsWith("configureCMake") || name.startsWith("buildCMake")) {
+            dependsOn(extractDiscordSdkNativeLibs)
+        }
     }
 
     flavorDimensions += listOf("distribution", "device", "abi")
@@ -311,6 +360,9 @@ ksp {
 }
 
 dependencies {
+    if (discordSdkAvailable) {
+        implementation(files(discordSdkAar))
+    }
     implementation(libs.guava)
     implementation(libs.coroutines.guava)
     implementation(libs.concurrent.futures)
@@ -440,7 +492,7 @@ androidComponents {
             }
         val generateIconPack =
             tasks.register<GenerateIconPackTask>("generate${capitalizedVariantName}IconPack") {
-                metadataFile.set(rootProject.layout.projectDirectory.file("IconPack/metadata.json"))
+                metadataFile.set(layout.projectDirectory.file("src/main/icon_pack/metadata.json"))
                 svgDirectory.set(rootProject.layout.projectDirectory.dir("IconPack/svg"))
                 applicationId.set(variant.applicationId)
                 targetActivityClassName.set("moe.rukamori.archivetune.MainActivity")

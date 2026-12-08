@@ -440,10 +440,9 @@ fun Thumbnail(
                                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.about_splash),
+                                        Image(
+                                            painter = painterResource(R.drawable.fitune_logo),
                                             contentDescription = stringResource(R.string.hide_player_thumbnail),
-                                            tint = textBackgroundColor.copy(alpha = 0.7f),
                                             modifier = Modifier.size(120.dp),
                                         )
                                     }

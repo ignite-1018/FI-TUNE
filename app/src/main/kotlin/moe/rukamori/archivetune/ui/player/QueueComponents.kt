@@ -104,6 +104,17 @@ fun QueueHeader(
                         maxLines = if (showPlaybackControls) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (model.locked) {
+                IconButton(
+                    onClick = { onAction(QueueAction.ToggleReorder) },
+                    enabled = !model.guest,
+                ) {
+                    Icon(
+                        painterResource(if (model.reordering) R.drawable.done else R.drawable.drag_handle),
+                    stringResource(if (model.reordering) R.string.queue_finish_reordering else R.string.queue_reorder_mode),
+                    )
+                }
+            }
             IconButton(onClick = { onAction(QueueAction.ToggleLock) }, enabled = !model.guest) {
                 Icon(painterResource(if (model.locked) R.drawable.lock else R.drawable.lock_open),
                     stringResource(if (model.locked) R.string.queue_unlock else R.string.queue_lock))

@@ -29,7 +29,6 @@ enum class PlaybackSemanticState {
 
 enum class HiddenReason {
     Disabled,
-    NoToken,
     NoSong,
     PausedByPreference,
     PausedByNotificationDismiss,
@@ -93,7 +92,6 @@ data class DiscordPresenceResolution(
 
 data class DiscordPresenceInputs(
     val enabled: Boolean,
-    val hasToken: Boolean,
     val song: Song?,
     val isPlaying: Boolean,
     val showWhenPaused: Boolean,
@@ -146,10 +144,6 @@ fun deriveRawDiscordPresenceDecision(
     if (!input.enabled) {
         return DiscordPresenceDecision.Hidden(HiddenReason.Disabled)
     }
-    if (!input.hasToken) {
-        return DiscordPresenceDecision.Hidden(HiddenReason.NoToken)
-    }
-
     val song = input.song ?: return DiscordPresenceDecision.Hidden(HiddenReason.NoSong)
 
     return when (semanticState) {

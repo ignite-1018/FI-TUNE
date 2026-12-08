@@ -91,8 +91,15 @@ object AppUpdateInstaller {
         }
 
         val updateDir = File(context.cacheDir, UpdateDirectoryName)
-        updateDir.mkdirs()
-        updateDir.listFiles()?.forEach { file -> file.deleteRecursively() }
+        if (!updateDir.isDirectory && !updateDir.mkdirs()) {
+            throw IOException("Could not prepare update cache")
+        }
+        val previousFiles = updateDir.listFiles() ?: throw IOException("Could not inspect update cache")
+        previousFiles.forEach { file ->
+            if (!file.deleteRecursively() && file.exists()) {
+                throw IOException("Could not remove a previous update file")
+            }
+        }
 
         val downloadedFile = File(updateDir, DownloadFileName)
 

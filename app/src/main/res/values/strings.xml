@@ -348,6 +348,11 @@
     <string name="app_icon_empty">No app icons are available</string>
     <string name="app_icon_load_failed">Couldn\'t load app icons</string>
     <string name="app_icon_change_failed">Couldn\'t change the app icon</string>
+    <string name="app_icon_custom_shortcut_title">Custom home-screen shortcut</string>
+    <string name="app_icon_custom_shortcut_description">Choose an image and pin a FI TUNE shortcut. This adds a separate home-screen icon; it does not replace the app icon.</string>
+    <string name="app_icon_custom_shortcut_choose">Choose image</string>
+    <string name="app_icon_custom_shortcut_requested">Approve the shortcut request on your home screen.</string>
+    <string name="app_icon_custom_shortcut_failed">Couldn\'t create the custom shortcut.</string>
     <string name="theme">Theme</string>
     <string name="enable_dynamic_theme">Enable dynamic theme</string>
     <string name="wallpaper_permission">Wallpaper color permission</string>
@@ -471,6 +476,8 @@
     <string name="pure_black">Pure black</string>
     <string name="disable_blur">Disable blur effects</string>
     <string name="disable_blur_desc">Disable blur effects throughout the app</string>
+    <string name="liquid_glass">Liquid glass surfaces</string>
+    <string name="liquid_glass_desc">Use translucent, glossy surfaces throughout the app. Turn this off if the interface feels slower.</string>
     <string name="disable_animations">Disable animations</string>
     <string name="disable_animations_desc">Disable most app animations. Recommended for low-end devices</string>
     <string name="force_high_refresh_rate">Force high refresh rate</string>
@@ -482,6 +489,7 @@
     <string name="backdrop_blur_amount">Backdrop blur amount</string>
     <string name="backdrop_blur_amount_value">%1$d%%</string>
     <string name="player">Player</string>
+    <string name="aod_playback_position">Playback position</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="remaining_time">-%1$s</string>
     <string name="player_slider_style">Player slider style</string>
@@ -587,6 +595,8 @@
     <string name="queue_lock">Lock queue editing</string>
     <string name="queue_unlock">Unlock queue editing</string>
     <string name="queue_reorder">Reorder song</string>
+    <string name="queue_reorder_mode">Reorder queue</string>
+    <string name="queue_finish_reordering">Finish reordering</string>
     <string name="queue_move_up">Move up</string>
     <string name="queue_move_down">Move down</string>
     <string name="queue_select_song">Select song</string>
@@ -745,14 +755,14 @@
     <string name="restore_failed">Failed to restore backup</string>
     <string name="discord_integration">Discord Integration</string>
     <string name="account_integrations_summary">Discord, Last.fm, Libre.fm, ListenBrainz</string>
-    <string name="discord_login_description">Connect your Discord account with OAuth so FI TUNE can publish Rich Presence.</string>
+    <string name="discord_login_description">Connect an account only if you want to show your Discord profile here. Rich Presence does not require OAuth.</string>
     <string name="discord_open_authorization">Open Discord authorization</string>
     <string name="discord_waiting_for_authorization">Waiting for Discord authorization...</string>
     <string name="discord_authorization_success">Discord account connected</string>
     <string name="discord_authorization_failed">Discord authorization failed</string>
-    <string name="discord_account_ready">FI TUNE is ready to publish Rich Presence for your listening session.</string>
+    <string name="discord_account_ready">Your Discord profile is connected. Rich Presence works independently of this account link.</string>
     <string name="discord_reauthorize_required_title">Discord session expired</string>
-    <string name="discord_reauthorize_required_description">Rich Presence cannot be shown until you authorize Discord again.</string>
+    <string name="discord_reauthorize_required_description">Reconnect to refresh your Discord profile details. Rich Presence does not require this account link.</string>
     <string name="discord_reauthorize_action">Reauthorize</string>
     <string name="discord_connection_settings">Connection</string>
     <string name="discord_activity_content">Activity Content</string>
@@ -761,6 +771,8 @@
     <string name="options">Options</string>
     <string name="preview">Preview</string>
     <string name="enable_discord_rpc">Enable Rich Presence</string>
+    <string name="discord_presence_sdk_ready">OAuth is optional. The Discord app must be installed and signed in.</string>
+    <string name="discord_presence_sdk_missing">This build does not include the Discord Social SDK package.</string>
     <string name="scrobbling">Scrobbling</string>
     <string name="lastfm_integration">Last.fm / Libre.fm Integration</string>
     <string name="enable_scrobbling">Enable Scrobbling</string>
@@ -919,6 +931,8 @@
     <string name="share_logs">Share logs</string>
     <string name="about">About</string>
     <string name="new_version_available">New version available</string>
+    <string name="pause_update_reminders_for_month">Pause update reminders for one month</string>
+    <string name="not_now">Not now</string>
     <string name="updates">Updates</string>
     <string name="current_version">Current Version</string>
     <string name="latest_version_format">Latest: %s</string>

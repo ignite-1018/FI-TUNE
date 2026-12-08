@@ -26,8 +26,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.rukamori.archivetune.db.entities.Song
-import moe.rukamori.archivetune.discord.DiscordOAuthRepository
-import moe.rukamori.archivetune.discord.DiscordSocialPresenceClient
 import moe.rukamori.archivetune.utils.DiscordImageResolver
 import moe.rukamori.archivetune.utils.DiscordRPC
 import timber.log.Timber
@@ -47,7 +45,6 @@ object DiscordPresenceManager {
     private var scope: CoroutineScope? = null
     private var lifecycleObserver: LifecycleEventObserver? = null
     private var rpcInstance: DiscordRPC? = null
-    private var rpcToken: String? = null
 
     private var consecutiveFailures = 0
 
@@ -87,26 +84,20 @@ object DiscordPresenceManager {
         }
     }
 
-    private suspend fun getOrCreateRpc(
-        context: Context,
-        token: String,
-    ): DiscordRPC {
-        val activeToken = DiscordOAuthRepository.getValidAccessToken(context) ?: token
-        if (rpcInstance == null || rpcToken != activeToken) {
+    private suspend fun getOrCreateRpc(context: Context): DiscordRPC {
+        if (rpcInstance == null) {
             runCatching { rpcInstance?.stopActivity() }
                 .onFailure { Timber.tag(LOG_TAG).v(it, "failed to stop previous activity") }
             runCatching { rpcInstance?.closeRPC() }
                 .onFailure { Timber.tag(LOG_TAG).v(it, "failed to close previous RPC instance") }
 
-            rpcInstance = DiscordRPC(context.applicationContext, activeToken)
-            rpcToken = activeToken
+            rpcInstance = DiscordRPC(context.applicationContext)
         }
         return rpcInstance ?: error("Discord RPC instance was not created")
     }
 
     suspend fun updatePresence(
         context: Context,
-        token: String,
         song: Song?,
         positionMs: Long,
         isPaused: Boolean,
@@ -114,7 +105,6 @@ object DiscordPresenceManager {
     ): Boolean =
         updatePresence(
             context = context,
-            token = token,
             song = song,
             positionMs = positionMs,
             isPaused = isPaused,
@@ -124,18 +114,16 @@ object DiscordPresenceManager {
 
     suspend fun clearNow(
         context: Context,
-        token: String? = null,
     ): Boolean =
         withContext(Dispatchers.IO) {
             val appContext = context.applicationContext
             rpcMutex.withLock {
                 try {
                     Timber.tag(LOG_TAG).d(
-                        "clearNow tokenProvided=%s hasRpcInstance=%s",
-                        !token.isNullOrBlank(),
+                        "clearNow hasRpcInstance=%s",
                         rpcInstance != null,
                     )
-                    clearPresenceLocked(appContext, token)
+                    clearPresenceLocked(appContext)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -147,7 +135,6 @@ object DiscordPresenceManager {
 
     private suspend fun updatePresence(
         context: Context,
-        token: String,
         song: Song?,
         positionMs: Long,
         isPaused: Boolean,
@@ -163,14 +150,8 @@ object DiscordPresenceManager {
                 }
 
                 try {
-                    val activeToken = DiscordOAuthRepository.getValidAccessToken(appContext) ?: token
-                    if (activeToken.isBlank()) {
-                        Timber.tag(LOG_TAG).w("updatePresence skipped because token is missing")
-                        return@withLock false
-                    }
-
                     if (song == null) {
-                        val rpc = getOrCreateRpc(appContext, activeToken)
+                        val rpc = getOrCreateRpc(appContext)
                         rpc.stopActivity()
                         setLastRpcTimestamps(null, null)
                         consecutiveFailures = 0
@@ -191,7 +172,7 @@ object DiscordPresenceManager {
                         return@withLock true
                     }
 
-                    val rpc = getOrCreateRpc(appContext, activeToken)
+                    val rpc = getOrCreateRpc(appContext)
                     val result =
                         rpc.updateSong(
                             song = song,
@@ -223,7 +204,6 @@ object DiscordPresenceManager {
 
     fun start(
         context: Context,
-        token: String,
     ) {
         if (!started.getAndSet(true)) {
             consecutiveFailures = 0
@@ -237,15 +217,11 @@ object DiscordPresenceManager {
             addLifecycleObserverOnMain(lifecycleObserver!!)
         }
 
-        if (token.isNotBlank()) {
-            rpcToken = token
-        }
         Timber.tag(LOG_TAG).d("started manager runtime; awaiting external sync trigger")
     }
 
     suspend fun updateNow(
         context: Context,
-        token: String,
         song: Song?,
         positionMs: Long,
         isPaused: Boolean,
@@ -253,21 +229,13 @@ object DiscordPresenceManager {
     ): Boolean =
         updatePresence(
             context = context,
-            token = token,
             song = song,
             positionMs = positionMs,
             isPaused = isPaused,
             isMusicVideo = isMusicVideo,
         )
 
-    fun setOnTransportInvalidated(listener: ((String) -> Unit)?) {
-        DiscordSocialPresenceClient.setOnTransportInvalidated(listener)
-    }
-
-    private suspend fun clearPresenceLocked(
-        context: Context,
-        token: String? = null,
-    ): Boolean {
+    private suspend fun clearPresenceLocked(context: Context): Boolean {
         val existingRpc = rpcInstance
         if (existingRpc != null) {
             Timber.tag(LOG_TAG).d("clearPresenceLocked using existing RPC instance")
@@ -277,14 +245,8 @@ object DiscordPresenceManager {
             return true
         }
 
-        val activeToken = DiscordOAuthRepository.getValidAccessToken(context) ?: token.orEmpty()
-        if (activeToken.isBlank()) {
-            Timber.tag(LOG_TAG).w("clearPresenceLocked skipped because token is missing")
-            return false
-        }
-
         Timber.tag(LOG_TAG).d("clearPresenceLocked creating RPC instance for clear")
-        val rpc = getOrCreateRpc(context, activeToken)
+        val rpc = getOrCreateRpc(context)
         rpc.stopActivity()
         setLastRpcTimestamps(null, null)
         consecutiveFailures = 0
@@ -294,7 +256,6 @@ object DiscordPresenceManager {
     fun stop(clearActivity: Boolean = true) {
         if (!started.getAndSet(false)) return
 
-        DiscordSocialPresenceClient.setOnTransportInvalidated(null)
         updateGeneration.incrementAndGet()
         scope?.cancel()
         scope = null
@@ -306,7 +267,6 @@ object DiscordPresenceManager {
 
         val rpcToClose = rpcInstance
         rpcInstance = null
-        rpcToken = null
         setLastRpcTimestamps(null, null)
 
         if (rpcToClose != null) {

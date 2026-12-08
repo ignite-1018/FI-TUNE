@@ -83,6 +83,7 @@ class YoutubeiStreamRepository
                                 authFingerprint = authState.streamCacheFingerprint,
                                 pinnedItag = request.pinnedFormatId,
                                 requiresSongMetadata = request.requiresSongMetadata,
+                                fallbackClient = request.fallbackClient,
                                 cookie = authState.cookie.takeIf { authState.hasLoginCookie },
                                 visitorData = authState.visitorData,
                                 dataSyncId = authState.dataSyncId.takeIf { authState.hasLoginCookie },

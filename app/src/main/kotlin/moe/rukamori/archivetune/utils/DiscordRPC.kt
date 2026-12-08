@@ -10,7 +10,6 @@ package moe.rukamori.archivetune.utils
 import android.content.Context
 import me.bush.translator.Language
 import me.bush.translator.Translator
-import moe.rukamori.archivetune.BuildConfig
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.DiscordActivityButton1CustomUrlKey
 import moe.rukamori.archivetune.constants.DiscordActivityButton1EnabledKey
@@ -28,7 +27,6 @@ import moe.rukamori.archivetune.constants.DiscordLargeImageCustomUrlKey
 import moe.rukamori.archivetune.constants.DiscordLargeImageTypeKey
 import moe.rukamori.archivetune.constants.DiscordLargeTextCustomKey
 import moe.rukamori.archivetune.constants.DiscordLargeTextSourceKey
-import moe.rukamori.archivetune.constants.DiscordPresenceStatusKey
 import moe.rukamori.archivetune.constants.DiscordSmallImageCustomUrlKey
 import moe.rukamori.archivetune.constants.DiscordSmallImageTypeKey
 import moe.rukamori.archivetune.constants.EnableTranslatorKey
@@ -36,40 +34,35 @@ import moe.rukamori.archivetune.constants.TranslatorContextsKey
 import moe.rukamori.archivetune.constants.TranslatorTargetLangKey
 import moe.rukamori.archivetune.db.entities.Song
 import moe.rukamori.archivetune.discord.DiscordActivityType
-import moe.rukamori.archivetune.discord.DiscordOnlineStatus
-import moe.rukamori.archivetune.discord.DiscordPresenceActivity
-import moe.rukamori.archivetune.discord.DiscordPresenceAssets
 import moe.rukamori.archivetune.discord.DiscordPresenceButton
 import moe.rukamori.archivetune.discord.DiscordPresenceTimestamps
-import moe.rukamori.archivetune.discord.DiscordSocialPresenceClient
-import moe.rukamori.archivetune.discord.DiscordStatusDisplayType
+import moe.rukamori.archivetune.discord.DiscordSocialSdkBridge
 import timber.log.Timber
 
 class DiscordRPC(
     private val context: Context,
-    private val accessToken: String,
 ) {
     companion object {
         private const val PAUSE_IMAGE_URL =
             "https://raw.githubusercontent.com/ignite-1018/FI-TUNE/main/assets/fi-tune-pause-icon.png"
         private const val APP_ICON_URL =
-            "https://raw.githubusercontent.com/ignite-1018/FI-TUNE/main/assets/fi-tune-icon.png"
+            "https://raw.githubusercontent.com/ignite-1018/FI-TUNE/main/assets/fi-tune-icon-v2.png"
         private const val TAG = "DiscordRPC"
     }
 
     private val translationCache: MutableMap<String, String> = mutableMapOf()
     private var lastSongId: String? = null
 
-    fun isRpcRunning(): Boolean = DiscordSocialPresenceClient.isStarted
+    fun isRpcRunning(): Boolean = DiscordSocialSdkBridge.isStarted
 
     suspend fun stopActivity() {
-        DiscordSocialPresenceClient.clearPresence(accessToken).getOrElse {
+        DiscordSocialSdkBridge.clearPresence().getOrElse {
             Timber.tag(TAG).v(it, "clearPresence failed")
         }
     }
 
     suspend fun closeRPC() {
-        DiscordSocialPresenceClient.close().getOrElse {
+        DiscordSocialSdkBridge.clearPresence().getOrElse {
             Timber.tag(TAG).v(it, "close failed")
         }
     }
@@ -171,11 +164,6 @@ class DiscordRPC(
             DiscordActivityType.fromPreference(
                 context.dataStore[DiscordActivityTypeKey] ?: "LISTENING",
             )
-        val status =
-            DiscordOnlineStatus.fromPreference(
-                context.dataStore[DiscordPresenceStatusKey] ?: "online",
-            )
-
         val timestamps =
             buildTimestamps(
                 song = song,
@@ -183,38 +171,28 @@ class DiscordRPC(
                 isPaused = isPaused,
             )
 
-        val activity =
-            DiscordPresenceActivity(
-                applicationId = BuildConfig.DISCORD_APPLICATION_ID_LONG,
+        DiscordSocialSdkBridge
+            .updatePresence(
                 name = activityName.toDiscordText(maxLength = 128, fallback = appName),
-                type = activityType,
+                activityType = activityType.nativeValue,
                 details = activityDetails,
                 state = activityState,
-                detailsUrl = baseSongUrl.toDiscordUrl(),
-                assets =
-                    DiscordPresenceAssets(
-                        largeImage = largeImage.toDiscordUrl(),
-                        largeText = largeText.toDiscordText(maxLength = 128),
-                        largeUrl = largeImage.toDiscordUrl(),
-                        smallImage = smallImage.toDiscordUrl(),
-                        smallText = smallText.toDiscordText(maxLength = 128),
-                        smallUrl = baseSongUrl.toDiscordUrl(),
-                    ),
-                buttons = buttons,
-                timestamps = timestamps,
-                statusDisplayType = DiscordStatusDisplayType.State,
-                onlineStatus = status,
-            )
-
-        DiscordSocialPresenceClient
-            .updatePresence(
-                accessToken = accessToken,
-                activity = activity,
+                startTimeMs = timestamps.startEpochSeconds?.times(1_000L),
+                endTimeMs = timestamps.endEpochSeconds?.times(1_000L),
+                largeImage = largeImage.toDiscordUrl(),
+                largeText = largeText.toDiscordText(maxLength = 128),
+                largeUrl = largeImage.toDiscordUrl(),
+                smallImage = smallImage.toDiscordUrl(),
+                smallText = smallText.toDiscordText(maxLength = 128),
+                smallUrl = baseSongUrl.toDiscordUrl(),
+                button1Label = buttons.getOrNull(0)?.label,
+                button1Url = buttons.getOrNull(0)?.url,
+                button2Label = buttons.getOrNull(1)?.label,
+                button2Url = buttons.getOrNull(1)?.url,
             ).getOrThrow()
 
         Timber.tag(TAG).i(
-            "Updated Discord presence via Gateway name=%s details=%s state=%s",
-            activityName,
+            "Queued Discord Social SDK presence details=%s state=%s",
             activityDetails,
             activityState,
         )

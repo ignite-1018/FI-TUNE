@@ -19,7 +19,10 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
+import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -110,6 +113,10 @@ fun IconScreen(
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val uriHandler = LocalUriHandler.current
+    val customImagePicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            uri?.let(viewModel::createCustomShortcut)
+        }
     val selectedTaskIconResId =
         (state as? IconScreenState.Success)
             ?.model
@@ -121,10 +128,16 @@ fun IconScreen(
             activity.updateTaskIcon(selectedTaskIconResId)
         }
     }
-    LaunchedEffect(viewModel, uriHandler) {
+    LaunchedEffect(viewModel, uriHandler, context) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 is IconScreenEffect.OpenUri -> uriHandler.openUri(effect.uri)
+                is IconScreenEffect.ShowMessage ->
+                    Toast.makeText(
+                        context,
+                        context.getString(effect.messageResId),
+                        Toast.LENGTH_LONG,
+                    ).show()
             }
         }
     }
@@ -160,6 +173,7 @@ fun IconScreen(
         remember(viewModel) {
             { order: AppIconSortOrder -> viewModel.updateSortOrder(order) }
         }
+    val pickCustomImage = remember(customImagePicker) { { customImagePicker.launch("image/*") } }
 
     IconScreenContent(
         state = state,
@@ -172,6 +186,7 @@ fun IconScreen(
         onShowSortMenu = showSortMenu,
         onDismissSortMenu = dismissSortMenu,
         onSortOrderChange = updateSortOrder,
+        onPickCustomImage = pickCustomImage,
     )
 }
 
@@ -187,6 +202,7 @@ private fun IconScreenContent(
     onShowSortMenu: () -> Unit,
     onDismissSortMenu: () -> Unit,
     onSortOrderChange: (AppIconSortOrder) -> Unit,
+    onPickCustomImage: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -277,6 +293,7 @@ private fun IconScreenContent(
                     onShowSortMenu = onShowSortMenu,
                     onDismissSortMenu = onDismissSortMenu,
                     onSortOrderChange = onSortOrderChange,
+                    onPickCustomImage = onPickCustomImage,
                     modifier =
                         Modifier
                             .fillMaxSize()
@@ -297,6 +314,7 @@ private fun AppIconList(
     onShowSortMenu: () -> Unit,
     onDismissSortMenu: () -> Unit,
     onSortOrderChange: (AppIconSortOrder) -> Unit,
+    onPickCustomImage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -319,23 +337,38 @@ private fun AppIconList(
             )
         }
         item(
-            key = IconSearchContentKey,
-            contentType = IconSearchContentType,
+            key = CustomShortcutContentKey,
+            contentType = CustomShortcutContentType,
         ) {
-            AppIconSearchBar(
-                query = model.searchQuery,
-                sortOrder = model.sortOrder,
-                isSortMenuExpanded = model.isSortMenuExpanded,
-                onQueryChange = onSearchQueryChange,
-                onShowSortMenu = onShowSortMenu,
-                onDismissSortMenu = onDismissSortMenu,
-                onSortOrderChange = onSortOrderChange,
+            CustomShortcutCard(
+                onPickCustomImage = onPickCustomImage,
                 modifier =
                     Modifier
                         .widthIn(max = IconListMaxWidth)
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp),
+                        .padding(bottom = 16.dp),
             )
+        }
+        if (model.hasCommunityIcons) {
+            item(
+                key = IconSearchContentKey,
+                contentType = IconSearchContentType,
+            ) {
+                AppIconSearchBar(
+                    query = model.searchQuery,
+                    sortOrder = model.sortOrder,
+                    isSortMenuExpanded = model.isSortMenuExpanded,
+                    onQueryChange = onSearchQueryChange,
+                    onShowSortMenu = onShowSortMenu,
+                    onDismissSortMenu = onDismissSortMenu,
+                    onSortOrderChange = onSortOrderChange,
+                    modifier =
+                        Modifier
+                            .widthIn(max = IconListMaxWidth)
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                )
+            }
         }
         item(
             key = IconSectionHeaderKey,
@@ -383,6 +416,36 @@ private fun AppIconList(
                             .fillMaxWidth()
                             .padding(top = 4.dp),
                 )
+            }
+        }
+
+    }
+}
+
+@Composable
+private fun CustomShortcutCard(
+    onPickCustomImage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ElevatedCard(modifier = modifier) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.app_icon_custom_shortcut_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.app_icon_custom_shortcut_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(
+                onClick = onPickCustomImage,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = stringResource(R.string.app_icon_custom_shortcut_choose))
             }
         }
     }
@@ -971,6 +1034,8 @@ private const val IconSearchContentKey = "icon_search"
 private const val IconSearchContentType = "icon_search"
 private const val IconSectionHeaderKey = "icon_section_header"
 private const val IconSectionHeaderContentType = "icon_section_header"
+private const val CustomShortcutContentKey = "custom_shortcut"
+private const val CustomShortcutContentType = "custom_shortcut"
 private const val CommunityNoticeContentKey = "community_icon_notice"
 private const val CommunityNoticeContentType = "community_icon_notice"
 private const val DefaultLegacyTaskIconSize = 192

@@ -43,6 +43,7 @@ class ResolveAudioStreamUseCase
             val authFingerprint: String,
             val pinnedFormatId: Int?,
             val requiresSongMetadata: Boolean,
+            val fallbackClient: String?,
         )
 
         private data class InFlightKey(
@@ -351,6 +352,7 @@ class ResolveAudioStreamUseCase
                 authFingerprint = authState.streamCacheFingerprint,
                 pinnedFormatId = pinnedFormatId,
                 requiresSongMetadata = requiresSongMetadata,
+                fallbackClient = fallbackClient,
             )
 
         private fun storeResolvedStream(

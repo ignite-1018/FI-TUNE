@@ -58,6 +58,8 @@ import moe.rukamori.archivetune.constants.NavigationBarMode
 import moe.rukamori.archivetune.constants.SwipeSensitivityKey
 import moe.rukamori.archivetune.ui.component.FloatingBarBlurBackground
 import moe.rukamori.archivetune.ui.component.FloatingBarGlassBackground
+import moe.rukamori.archivetune.ui.component.LiquidGlassBackground
+import moe.rukamori.archivetune.ui.theme.LocalLiquidGlassEnabled
 import moe.rukamori.archivetune.ui.theme.PlayerColorExtractor
 import moe.rukamori.archivetune.utils.rememberEnumPreference
 import moe.rukamori.archivetune.utils.rememberPreference
@@ -312,11 +314,16 @@ private fun MiniPlayerBackground(
     shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     when (style) {
         MiniPlayerBackgroundStyle.THEME -> {
-            Box(
-                modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            )
+            if (liquidGlassEnabled) {
+                LiquidGlassBackground(shape = shape, modifier = modifier)
+            } else {
+                Box(
+                    modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                )
+            }
         }
 
         MiniPlayerBackgroundStyle.ACRYLIC,

@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 import moe.rukamori.archivetune.extensions.toMediaItem
 import moe.rukamori.archivetune.innertube.YouTube
+import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.innertube.models.WatchEndpoint
 import moe.rukamori.archivetune.models.MediaMetadata
 import moe.rukamori.archivetune.innertube.pages.QueueChip
@@ -52,9 +53,41 @@ class YouTubeQueue(
                     "Failed to load queue for %s; keeping the selected song in the queue",
                     endpoint.videoId,
                 )
+                val recommendations =
+                    if (isRadio && preloadItem.title.isNotBlank()) {
+                        val query = listOf(
+                            preloadItem.title,
+                            preloadItem.artists.joinToString(" ") { it.name },
+                        ).filter(String::isNotBlank).joinToString(" ")
+                        YouTube.search(
+                            query = query,
+                            filter = YouTube.SearchFilter.FILTER_SONG,
+                            useAccountContext = true,
+                        ).getOrElse { searchError ->
+                            if (searchError is CancellationException) throw searchError
+                            Timber.tag("YouTubeQueue").w(
+                                searchError,
+                                "Failed to search fallback recommendations for %s",
+                                endpoint.videoId,
+                            )
+                            null
+                        }?.items
+                            ?.filterIsInstance<SongItem>()
+                            ?.filter { song ->
+                                song.id != preloadItem.id &&
+                                    song.id.length == YOUTUBE_VIDEO_ID_LENGTH &&
+                                    song.title.isNotBlank() &&
+                                    song.artists.isNotEmpty()
+                            }?.distinctBy(SongItem::id)
+                            ?.take(20)
+                            ?.map { it.toMediaItem().withQueueEntry(recommended = true) }
+                            .orEmpty()
+                    } else {
+                        emptyList()
+                    }
                 return Queue.Status(
                     title = null,
-                    items = listOf(preloadItem.toMediaItem().withQueueEntry(recommended = isRadio)),
+                    items = listOf(preloadItem.toMediaItem().withQueueEntry(recommended = isRadio)) + recommendations,
                     mediaItemIndex = 0,
                 )
             }
@@ -93,6 +126,8 @@ class YouTubeQueue(
     }
 
     companion object {
+        private const val YOUTUBE_VIDEO_ID_LENGTH = 11
+
         fun shuffledPlaylist(
             playlistId: String,
             endpoint: WatchEndpoint,

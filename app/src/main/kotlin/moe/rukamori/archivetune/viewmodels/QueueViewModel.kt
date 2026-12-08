@@ -49,6 +49,7 @@ class QueueViewModel @Inject constructor(
     private var selected = emptySet<String>()
     private var dragOrder: List<String>? = null
     private var draggedId: String? = null
+    private var reordering = false
     private var overflow = false
     private var playlist = false
     private var createPlaylist = false
@@ -83,7 +84,7 @@ class QueueViewModel @Inject constructor(
                 observationError = null
                 latest = model
                 selected = selected.intersect(model?.entries?.values.orEmpty().mapTo(mutableSetOf()) { it.id })
-                if (model?.locked == true) { dragOrder = null; draggedId = null }
+                if (model?.locked == true && !reordering) { dragOrder = null; draggedId = null }
                 publish()
             }
         }
@@ -113,7 +114,7 @@ class QueueViewModel @Inject constructor(
         val updated = model.copy(
             entries = QueueEntries(entries), selectionCount = selected.size, overflowOpen = overflow,
             playlistDialog = playlist, createPlaylistDialog = createPlaylist, savingPlaylist = playlistJob?.isActive == true,
-            playlistName = playlistName,
+            playlistName = playlistName, reordering = reordering,
         )
         mutableState.value = observationError?.let { QueueScreenState.Error(it, updated) } ?: QueueScreenState.Success(updated)
     }
@@ -145,7 +146,24 @@ class QueueViewModel @Inject constructor(
             QueueAction.ToggleShuffle -> if (model.canControlPlayback) edit.shuffle()
             QueueAction.ToggleRepeat -> if (model.canControlPlayback) edit.repeat()
             QueueAction.ToggleLike -> edit.like()
-            QueueAction.ToggleLock -> preference(QueueAction.ToggleLock) { if (!model.guest) edit.lock(!model.locked) }
+            QueueAction.ToggleLock -> {
+                if (!model.guest) {
+                    val shouldLock = !model.locked
+                    reordering = false
+                    dragOrder = null
+                    draggedId = null
+                    publish()
+                    preference(QueueAction.ToggleLock) { edit.lock(shouldLock) }
+                }
+            }
+            QueueAction.ToggleReorder -> {
+                if (model.guest) return
+                reordering = !reordering
+                selected = emptySet()
+                dragOrder = null
+                draggedId = null
+                publish()
+            }
             QueueAction.ToggleAutoplay -> preference(QueueAction.ToggleAutoplay) { if (!model.guest && model.autoplayAvailable) edit.autoplay(!model.autoplay) }
             QueueAction.ToggleOverflow -> { overflow = !overflow; publish() }
             QueueAction.Clear -> {
@@ -169,7 +187,7 @@ class QueueViewModel @Inject constructor(
             is QueueAction.CreatePlaylist -> savePlaylist(action.name)
             is QueueAction.PlaylistName -> { playlistName = action.value; publish() }
             is QueueAction.Drag -> {
-                if (model.locked) return
+                if (model.locked && !reordering) return
                 val order = (dragOrder ?: model.entries.values.map { it.id }).toMutableList()
                 val source = order.indexOf(action.from)
                 val target = order.indexOf(action.to)
@@ -182,7 +200,7 @@ class QueueViewModel @Inject constructor(
             QueueAction.FinishDrag -> {
                 val id = draggedId
                 val order = dragOrder
-                if (!model.locked && id != null && order != null) {
+                if ((!model.locked || reordering) && id != null && order != null) {
                     val index = order.indexOf(id)
                     edit.move(id, order.getOrNull(index - 1))
                 }

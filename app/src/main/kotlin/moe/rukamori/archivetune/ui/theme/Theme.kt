@@ -54,6 +54,7 @@ import kotlin.math.min
 val DefaultThemeColor = Color(0xFFED5564)
 val LocalArchiveTuneFontPreference = staticCompositionLocalOf { AppFontPreference.DEFAULT }
 val LocalArchiveTuneFontFamily = staticCompositionLocalOf { AppFontFamily }
+val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
 
 @Composable
 fun rememberArchiveTuneLyricsFontFamily(): FontFamily {
@@ -79,6 +80,7 @@ fun ArchiveTuneTheme(
     themeColor: Color = DefaultThemeColor,
     seedPalette: ThemeSeedPalette? = null,
     disableAnimations: Boolean = false,
+    liquidGlassEnabled: Boolean = true,
     fontPreference: AppFontPreference = AppFontPreference.DEFAULT,
     customFontUri: String = "",
     content: @Composable () -> Unit,
@@ -150,8 +152,9 @@ fun ArchiveTuneTheme(
         }
 
     val colorScheme =
-        remember(baseColorScheme, pureBlack, darkTheme) {
-            if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
+        remember(baseColorScheme, pureBlack, darkTheme, liquidGlassEnabled) {
+            val scheme = if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
+            if (liquidGlassEnabled) scheme.withLiquidGlassSurfaces() else scheme
         }
 
     val animatedColorScheme =
@@ -188,6 +191,7 @@ fun ArchiveTuneTheme(
     CompositionLocalProvider(
         LocalArchiveTuneFontPreference provides fontPreference,
         LocalArchiveTuneFontFamily provides resolvedFontFamily,
+        LocalLiquidGlassEnabled provides liquidGlassEnabled,
     ) {
         MaterialExpressiveTheme(
             colorScheme = animatedColorScheme,
@@ -198,6 +202,46 @@ fun ArchiveTuneTheme(
         )
     }
 }
+
+private fun ColorScheme.withLiquidGlassSurfaces(): ColorScheme =
+    ColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        inversePrimary = inversePrimary,
+        secondary = secondary,
+        onSecondary = onSecondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        tertiary = tertiary,
+        onTertiary = onTertiary,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
+        background = background,
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceVariant.copy(alpha = 0.9f),
+        onSurfaceVariant = onSurfaceVariant,
+        inverseSurface = inverseSurface,
+        inverseOnSurface = inverseOnSurface,
+        error = error,
+        onError = onError,
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer,
+        outline = outline,
+        outlineVariant = outlineVariant,
+        scrim = scrim,
+        surfaceTint = surfaceTint,
+        surfaceBright = surfaceBright,
+        surfaceDim = surfaceDim,
+        surfaceContainer = surfaceContainer.copy(alpha = 0.86f),
+        surfaceContainerLow = surfaceContainerLow.copy(alpha = 0.82f),
+        surfaceContainerLowest = surfaceContainerLowest.copy(alpha = 0.78f),
+        surfaceContainerHigh = surfaceContainerHigh.copy(alpha = 0.9f),
+        surfaceContainerHighest = surfaceContainerHighest.copy(alpha = 0.94f),
+    )
 
 @Composable
 private fun animateColorScheme(

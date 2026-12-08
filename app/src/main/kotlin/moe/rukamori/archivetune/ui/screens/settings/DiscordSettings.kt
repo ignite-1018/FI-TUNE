@@ -47,6 +47,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import moe.rukamori.archivetune.LocalPlayerAwareWindowInsets
 import moe.rukamori.archivetune.LocalPlayerConnection
+import moe.rukamori.archivetune.BuildConfig
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.*
 import moe.rukamori.archivetune.db.entities.Song
@@ -157,12 +158,14 @@ fun DiscordSettings(navController: NavController) {
             defaultValue = true,
         )
 
-    LaunchedEffect(discordToken, discordRPC) {
-        if (discordRPC && discordToken.isNotBlank()) {
-            Timber.tag("DiscordSettings").d("Discord Rich Presence enabled, MusicService will handle start")
-        } else {
-            Timber.tag("DiscordSettings").d("Discord Rich Presence disabled or not authorized, MusicService will handle stop")
-        }
+    val discordSdkAvailable = BuildConfig.DISCORD_SOCIAL_SDK_AVAILABLE
+
+    LaunchedEffect(discordRPC, discordSdkAvailable) {
+        Timber.tag("DiscordSettings").d(
+            "Discord Rich Presence enabled=%s SDK available=%s",
+            discordRPC,
+            discordSdkAvailable,
+        )
     }
 
     val activeDiscordToken = authorizedToken.ifBlank { discordToken }
@@ -460,6 +463,7 @@ fun DiscordSettings(navController: NavController) {
                             authorizationUiMode = authorizationUiMode,
                             authorizationMessage = authorizationMessage,
                             isAccessTokenExpired = isAccessTokenExpired,
+                            discordSdkAvailable = discordSdkAvailable,
                             discordRpcEnabled = discordRPC,
                             onDiscordRpcEnabledChange = onDiscordRPCChange,
                             onReauthorize = launchAuthorization,
@@ -483,7 +487,7 @@ fun DiscordSettings(navController: NavController) {
                             title = { Text(stringResource(R.string.refresh)) },
                             description = stringResource(R.string.description_refresh),
                             icon = { Icon(painterResource(R.drawable.update), null) },
-                            isEnabled = discordRPC && isLoggedIn,
+                            isEnabled = discordRPC && discordSdkAvailable,
                             trailingContent = {
                                 if (isRefreshing) {
                                     CircularWavyProgressIndicator(
@@ -491,7 +495,7 @@ fun DiscordSettings(navController: NavController) {
                                     )
                                 } else {
                                     OutlinedButton(
-                                        enabled = discordRPC && isLoggedIn,
+                                        enabled = discordRPC && discordSdkAvailable,
                                         onClick = {
                                             coroutineScope.launch {
                                                 isRefreshing = true
@@ -729,6 +733,7 @@ private fun DiscordAccountGroupCard(
     authorizationUiMode: DiscordAuthorizationUiMode,
     authorizationMessage: String?,
     isAccessTokenExpired: Boolean,
+    discordSdkAvailable: Boolean,
     discordRpcEnabled: Boolean,
     onDiscordRpcEnabledChange: (Boolean) -> Unit,
     onReauthorize: () -> Unit,
@@ -946,7 +951,7 @@ private fun DiscordAccountGroupCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 color =
-                    if (discordRpcEnabled && isLoggedIn) {
+                    if (discordRpcEnabled && discordSdkAvailable) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHighest
@@ -982,12 +987,24 @@ private fun DiscordAccountGroupCard(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        Text(
+                            text =
+                                stringResource(
+                                    if (discordSdkAvailable) {
+                                        R.string.discord_presence_sdk_ready
+                                    } else {
+                                        R.string.discord_presence_sdk_missing
+                                    },
+                                ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
 
                     Switch(
                         checked = discordRpcEnabled,
                         onCheckedChange = onDiscordRpcEnabledChange,
-                        enabled = isLoggedIn,
+                        enabled = discordSdkAvailable,
                     )
                 }
             }

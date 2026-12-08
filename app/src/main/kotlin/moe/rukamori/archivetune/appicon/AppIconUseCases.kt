@@ -7,6 +7,7 @@
 
 package moe.rukamori.archivetune.appicon
 
+import android.net.Uri
 import javax.inject.Inject
 
 class LoadAppIconsUseCase
@@ -31,4 +32,12 @@ class RestoreLauncherEntryUseCase
         private val repository: AppIconRepository,
     ) {
         suspend operator fun invoke() = repository.restoreLauncherEntry()
+    }
+
+class CreateCustomAppIconShortcutUseCase
+    @Inject
+    constructor(
+        private val repository: CustomAppIconShortcutRepository,
+    ) {
+        suspend operator fun invoke(imageUri: Uri) = repository.createShortcut(imageUri)
     }

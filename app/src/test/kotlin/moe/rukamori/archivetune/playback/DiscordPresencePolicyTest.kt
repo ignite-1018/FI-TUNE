@@ -21,7 +21,6 @@ class DiscordPresencePolicyTest {
             derivePlaybackSemanticState(
                 DiscordPresenceInputs(
                     enabled = true,
-                    hasToken = true,
                     song = testSong(),
                     isPlaying = false,
                     playWhenReady = false,
@@ -39,7 +38,6 @@ class DiscordPresencePolicyTest {
             derivePlaybackSemanticState(
                 DiscordPresenceInputs(
                     enabled = true,
-                    hasToken = true,
                     song = testSong(),
                     isPlaying = true,
                     playWhenReady = true,
@@ -57,7 +55,6 @@ class DiscordPresencePolicyTest {
             derivePlaybackSemanticState(
                 DiscordPresenceInputs(
                     enabled = true,
-                    hasToken = true,
                     song = testSong(),
                     isPlaying = false,
                     playWhenReady = true,
@@ -75,7 +72,6 @@ class DiscordPresencePolicyTest {
             derivePlaybackSemanticState(
                 DiscordPresenceInputs(
                     enabled = true,
-                    hasToken = true,
                     song = null,
                     isPlaying = false,
                     playWhenReady = false,
@@ -93,7 +89,6 @@ class DiscordPresencePolicyTest {
             derivePlaybackSemanticState(
                 DiscordPresenceInputs(
                     enabled = true,
-                    hasToken = true,
                     song = testSong(),
                     isPlaying = false,
                     playWhenReady = true,
@@ -112,7 +107,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = true,
                         song = testSong(),
                         isPlaying = true,
                         playWhenReady = true,
@@ -136,7 +130,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = false,
-                        hasToken = true,
                         song = testSong(),
                         isPlaying = true,
                         playWhenReady = true,
@@ -153,13 +146,12 @@ class DiscordPresencePolicyTest {
     }
 
     @Test
-    fun rawDecision_returnsNoTokenWhenTokenIsMissing() {
+    fun rawDecision_doesNotRequireOAuthForRichPresence() {
         val result =
             deriveRawDiscordPresenceDecision(
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = false,
                         song = testSong(),
                         isPlaying = true,
                         playWhenReady = true,
@@ -169,10 +161,7 @@ class DiscordPresencePolicyTest {
                 semanticState = PlaybackSemanticState.PlayingReady,
             )
 
-        assertEquals(
-            DiscordPresenceDecision.Hidden(HiddenReason.NoToken),
-            result,
-        )
+        assertEquals(DiscordPresenceDecision.Visible(testSong().song.id, PresenceMode.Playing), result)
     }
 
     @Test
@@ -182,7 +171,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = true,
                         song = null,
                         isPlaying = false,
                         playWhenReady = false,
@@ -205,7 +193,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = true,
                         song = testSong(),
                         isPlaying = false,
                         playWhenReady = false,
@@ -228,7 +215,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = true,
                         song = testSong(),
                         isPlaying = false,
                         playWhenReady = false,
@@ -252,7 +238,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = true,
                         song = testSong("song-playing"),
                         isPlaying = true,
                         playWhenReady = true,
@@ -278,7 +263,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = true,
                         song = testSong("song-paused"),
                         isPlaying = false,
                         playWhenReady = false,
@@ -304,7 +288,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = true,
                         song = testSong("song-buffering"),
                         isPlaying = false,
                         playWhenReady = true,
@@ -330,7 +313,6 @@ class DiscordPresencePolicyTest {
                 input =
                     DiscordPresenceInputs(
                         enabled = true,
-                        hasToken = true,
                         song = testSong("song-stalled"),
                         isPlaying = false,
                         playWhenReady = true,

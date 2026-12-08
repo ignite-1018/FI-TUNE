@@ -29,6 +29,7 @@ import moe.rukamori.archivetune.constants.SpotifyAccountNameKey
 import moe.rukamori.archivetune.constants.SpotifyLibraryPlaylistsCacheKey
 import moe.rukamori.archivetune.constants.SpotifySpDcKey
 import moe.rukamori.archivetune.constants.SpotifySpKeyKey
+import moe.rukamori.archivetune.constants.ShowSpotifyPlaylistsKey
 import moe.rukamori.archivetune.spotify.models.SpotifyPlaylist
 import moe.rukamori.archivetune.spotify.models.SpotifyPlaylistTracksRef
 import moe.rukamori.archivetune.spotify.models.SpotifyTrack
@@ -89,6 +90,7 @@ class SpotifyLibraryRepository
 
                 if (token.isNotBlank() && expiresAt > System.currentTimeMillis() + TOKEN_EXPIRY_GRACE_MS) {
                     Spotify.accessToken = token
+                    enableSpotifyPlaylistsIfUnset()
                     return@withContext SpotifyAccountSession(
                         isAuthenticated = true,
                         accountName = accountName,
@@ -102,6 +104,7 @@ class SpotifyLibraryRepository
                 refreshAccessToken(spDc = spDc, spKey = prefs[SpotifySpKeyKey].orEmpty())
                     .fold(
                         onSuccess = {
+                            enableSpotifyPlaylistsIfUnset()
                             val refreshed = context.dataStore.data.first()
                             SpotifyAccountSession(
                                 isAuthenticated = true,
@@ -142,6 +145,7 @@ class SpotifyLibraryRepository
                 _playlists.value = emptyList()
                 _errorMessage.value = null
                 refreshAccessToken(spDc = spDc, spKey = spKey).getOrThrow()
+                enableSpotifyPlaylistsIfUnset()
                 val prefs = context.dataStore.data.first()
                 SpotifyAccountSession(
                     isAuthenticated = true,
@@ -149,6 +153,14 @@ class SpotifyLibraryRepository
                     accountAvatarUrl = prefs[SpotifyAccountAvatarUrlKey],
                 )
             }
+
+        private suspend fun enableSpotifyPlaylistsIfUnset() {
+            context.dataStore.edit { prefs ->
+                if (prefs[ShowSpotifyPlaylistsKey] == null) {
+                    prefs[ShowSpotifyPlaylistsKey] = true
+                }
+            }
+        }
 
         suspend fun logout() {
             withContext(Dispatchers.IO) {

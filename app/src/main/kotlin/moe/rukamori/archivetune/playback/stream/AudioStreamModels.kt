@@ -29,6 +29,7 @@ data class AudioStreamRequest(
     val authState: PlaybackAuthState,
     val pinnedFormatId: Int? = null,
     val requiresSongMetadata: Boolean = false,
+    val fallbackClient: String? = null,
     val moduleMetadata: moe.rukamori.archivetune.modules.ModuleMatchMetadata? = null,
     val allowModules: Boolean = true,
 )

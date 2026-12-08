@@ -143,7 +143,6 @@ import moe.rukamori.archivetune.constants.CrossfadeEnabledKey
 import moe.rukamori.archivetune.constants.CrossfadeGaplessKey
 import moe.rukamori.archivetune.constants.DeviceMutePlaybackRecoveryVolumeKey
 import moe.rukamori.archivetune.constants.DiscordShowWhenPausedKey
-import moe.rukamori.archivetune.constants.DiscordTokenKey
 import moe.rukamori.archivetune.constants.EnableDiscordRPCKey
 import moe.rukamori.archivetune.constants.EnableLastFMScrobblingKey
 import moe.rukamori.archivetune.constants.EqualizerAutoHeadroomEnabledKey
@@ -213,6 +212,7 @@ import moe.rukamori.archivetune.extensions.toMediaItem
 import moe.rukamori.archivetune.extensions.toPersistQueue
 import moe.rukamori.archivetune.extensions.toQueue
 import moe.rukamori.archivetune.innertube.YouTube
+import moe.rukamori.archivetune.innertube.PlaybackAuthState
 import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.innertube.models.WatchEndpoint
 import moe.rukamori.archivetune.innertube.models.response.PlayerResponse
@@ -489,8 +489,6 @@ class MusicService :
 
     @Volatile
     private var suppressAutoPlayback = false
-    private var lastPresenceToken: String? = null
-
     @Volatile
     private var pausedPresenceGate = PausedPresenceGate.FollowPreference
 
@@ -1525,20 +1523,16 @@ class MusicService :
             }
 
         dataStore.data
-            .map { it[DiscordTokenKey] to (it[EnableDiscordRPCKey] ?: true) }
+            .map { it[EnableDiscordRPCKey] ?: true }
             .debounce(300)
             .distinctUntilChanged()
-            .collectLatest(scope) { (key, enabled) ->
+            .collectLatest(scope) { enabled ->
                 requestDiscordSync(
                     reason =
-                        when {
-                            !enabled -> "discord_rpc_disabled"
-                            key.isNullOrBlank() -> "discord_token_missing"
-                            else -> "discord_token_or_toggle_changed"
-                        },
-                    force = !enabled || key.isNullOrBlank(),
+                        if (enabled) "discord_rpc_enabled" else "discord_rpc_disabled",
+                    force = !enabled,
                 )
-                if (!key.isNullOrBlank() && enabled) {
+                if (enabled) {
                     if (player.playbackState == Player.STATE_READY && player.playWhenReady) {
                         currentSong.value?.let {
                             ensurePresenceManager()
@@ -1858,8 +1852,6 @@ class MusicService :
             ensureDiscordSyncFresh(request.epoch)
 
             val enabled = dataStore.get(EnableDiscordRPCKey, true)
-            val token = dataStore.get(DiscordTokenKey, "")
-            val hasToken = token.isNotBlank()
             val showWhenPaused = dataStore.get(DiscordShowWhenPausedKey, false)
             val (song, isPlaying, playWhenReady, playbackState) =
                 withContext(Dispatchers.Main.immediate) {
@@ -1883,7 +1875,6 @@ class MusicService :
             val inputs =
                 DiscordPresenceInputs(
                     enabled = enabled,
-                    hasToken = hasToken,
                     song = song,
                     isPlaying = isPlaying,
                     showWhenPaused = showWhenPaused,
@@ -1940,7 +1931,6 @@ class MusicService :
                 applyDiscordPresenceDecision(
                     request = request,
                     resolution = resolution,
-                    token = token,
                     song = song,
                 )
 
@@ -1977,17 +1967,15 @@ class MusicService :
     private suspend fun applyDiscordPresenceDecision(
         request: DiscordSyncRequest,
         resolution: DiscordPresenceResolution,
-        token: String,
         song: Song?,
     ): Boolean {
         ensureDiscordSyncFresh(request.epoch)
 
         val decision = resolution.decision
         Timber.tag(DISCORD_SYNC_TAG).d(
-            "apply decision epoch=%d decision=%s tokenPresent=%s songId=%s",
+            "apply decision epoch=%d decision=%s songId=%s",
             request.epoch,
             decision,
-            token.isNotBlank() || !lastPresenceToken.isNullOrBlank(),
             song?.song?.id,
         )
         return when (decision) {
@@ -2004,7 +1992,6 @@ class MusicService :
                         val cleared =
                             DiscordPresenceManager.clearNow(
                                 context = this@MusicService,
-                                token = token.takeIf { it.isNotBlank() } ?: lastPresenceToken,
                             )
                         if (!cleared) {
                             Timber.tag(DISCORD_SYNC_TAG).d(
@@ -2018,17 +2005,14 @@ class MusicService :
                     HiddenReason.Disabled -> {
                         ensureDiscordSyncFresh(request.epoch)
                         DiscordPresenceManager.stop(clearActivity = false)
-                        lastPresenceToken = null
                         true
                     }
 
                     HiddenReason.ServiceStopping -> {
-                        val clearToken = token.takeIf { it.isNotBlank() } ?: lastPresenceToken
                         ensureDiscordSyncFresh(request.epoch)
                         val cleared =
                             DiscordPresenceManager.clearNow(
                                 context = this@MusicService,
-                                token = clearToken,
                             )
                         if (!cleared) {
                             Timber.tag(DISCORD_SYNC_TAG).d(
@@ -2038,33 +2022,6 @@ class MusicService :
                         }
                         ensureDiscordSyncFresh(request.epoch)
                         DiscordPresenceManager.stop()
-                        lastPresenceToken = null
-                        true
-                    }
-
-                    HiddenReason.NoToken -> {
-                        val clearToken = token.takeIf { it.isNotBlank() } ?: lastPresenceToken
-                        ensureDiscordSyncFresh(request.epoch)
-                        if (clearToken.isNullOrBlank()) {
-                            Timber.tag(DISCORD_SYNC_TAG).v(
-                                "no token available for terminal clear; stopping manager only",
-                            )
-                        } else {
-                            val cleared =
-                                DiscordPresenceManager.clearNow(
-                                    context = this@MusicService,
-                                    token = clearToken,
-                                )
-                            if (!cleared) {
-                                Timber.tag(DISCORD_SYNC_TAG).d(
-                                    "terminal clear skipped or failed for hidden reason=%s",
-                                    decision.reason,
-                                )
-                            }
-                        }
-                        ensureDiscordSyncFresh(request.epoch)
-                        DiscordPresenceManager.stop()
-                        lastPresenceToken = null
                         true
                     }
                 }
@@ -2088,7 +2045,6 @@ class MusicService :
                 val updated =
                     DiscordPresenceManager.updateNow(
                         context = this@MusicService,
-                        token = token,
                         song = snapshot.song,
                         positionMs = snapshot.positionMs,
                         isPaused = snapshot.isPaused,
@@ -2102,9 +2058,6 @@ class MusicService :
                     )
                     false
                 } else {
-                    if (token.isNotBlank()) {
-                        lastPresenceToken = token
-                    }
                     markLastAppliedVisiblePresence(decision)
                     true
                 }
@@ -2294,7 +2247,7 @@ class MusicService :
             requestDiscordSync(reason = "podcast_playback", force = true)
             return
         }
-        if (DiscordPresenceManager.isRunning() && lastPresenceToken != null) return
+        if (DiscordPresenceManager.isRunning()) return
 
         // Launch in scope to avoid blocking
         scope.launch {
@@ -2306,25 +2259,7 @@ class MusicService :
                         DiscordPresenceManager.stop()
                     } catch (_: Exception) {
                     }
-                    lastPresenceToken = null
                 }
-                return@launch
-            }
-
-            val key: String = dataStore.get(DiscordTokenKey, "")
-            if (key.isNullOrBlank()) {
-                if (DiscordPresenceManager.isRunning()) {
-                    Timber.tag("MusicService").d("No Discord OAuth session -> stopping presence manager")
-                    try {
-                        DiscordPresenceManager.stop()
-                    } catch (_: Exception) {
-                    }
-                    lastPresenceToken = null
-                }
-                return@launch
-            }
-
-            if (DiscordPresenceManager.isRunning() && lastPresenceToken == key) {
                 return@launch
             }
 
@@ -2332,20 +2267,8 @@ class MusicService :
                 DiscordPresenceManager.stop()
                 DiscordPresenceManager.start(
                     context = this@MusicService,
-                    token = key,
                 )
-                DiscordPresenceManager.setOnTransportInvalidated { reason ->
-                    Timber.tag(DISCORD_SYNC_TAG).w(
-                        "transport invalidated reason=%s; requesting forced sync",
-                        reason,
-                    )
-                    requestDiscordSync(
-                        reason = "transport_invalidated:$reason",
-                        force = true,
-                    )
-                }
                 Timber.tag("MusicService").d("Presence manager started")
-                lastPresenceToken = key
                 requestDiscordSync(
                     reason = "presence_manager_started",
                     force = true,
@@ -3752,15 +3675,30 @@ class MusicService :
             YTPlayerUtils.markStreamClientFailed(mediaId, requestProfile.clientKey, responseException.responseCode)
         }
 
-        if (!playbackStreamRecoveryTracker.registerRetryAttempt(mediaId)) {
+        if (!playbackStreamRecoveryTracker.registerStreamRetryAttempt(mediaId)) {
             return false
         }
 
+        val authState = YouTube.currentPlaybackAuthState()
+        val shouldFallbackAnonymously = responseException.responseCode == 403 && !failedExpiredUrl
+        if (shouldFallbackAnonymously) {
+            playbackStreamRecoveryTracker.registerAnonymousFallback(
+                mediaId = mediaId,
+                authFingerprint = authState.streamCacheFingerprint,
+                clientName = nextPlaybackStreamClient(requestProfile.resolvedClientFamily),
+            )
+        }
+
         Timber.tag("MusicService").i(
-            "Retrying playback for %s after stream HTTP %d from %s failed",
+            "Retrying playback for %s after stream HTTP %d from %s failed%s",
             mediaId,
             responseException.responseCode,
             requestProfile.variantLabel,
+            if (shouldFallbackAnonymously) {
+                " with anonymous ${nextPlaybackStreamClient(requestProfile.resolvedClientFamily)} playback"
+            } else {
+                ""
+            },
         )
         return preparePlaybackFromSnapshot(recoverySnapshot)
     }
@@ -3830,6 +3768,18 @@ class MusicService :
         player.prepare()
         player.playWhenReady = snapshot.playWhenReady
         return true
+    }
+
+    fun retryCurrentPlayback() {
+        val snapshot = capturePlaybackRecoverySnapshot() ?: return
+        playbackErrorRecoveryJob?.cancel()
+        playbackErrorRecoveryJob = null
+        resolveAudioStream.invalidate(snapshot.mediaId)
+        YTPlayerUtils.invalidateCachedStreamUrls(snapshot.mediaId)
+        playbackStreamRecoveryTracker.resetForManualRetry(snapshot.mediaId)
+        if (preparePlaybackFromSnapshot(snapshot)) {
+            player.playWhenReady = true
+        }
     }
 
     private fun updateNotification() {
@@ -4377,6 +4327,12 @@ class MusicService :
             active?.chips.orEmpty().ifEmpty { currentQueue.queueChips }
         }
         if (recommendationRequest?.isActive == true || infiniteQueueJob?.isActive == true) return
+        if (!force && active != null && !active.hasNextPage() &&
+            chips.isEmpty() && upcomingRecommendationWindows().isNotEmpty()
+        ) {
+            queueRecommendations.value = QueueRecommendations()
+            return
+        }
         if (force) {
             failedRecommendation?.let { (endpoint, replace, id) ->
                 requestRecommendations(endpoint, replace, id)
@@ -7890,7 +7846,12 @@ class MusicService :
                 quality = if (lowDataModeActive) AudioQuality.LOW else audioQuality,
                 networkMetered = lowDataModeActive,
                 purpose = StreamPurpose.PLAYBACK,
-                authState = YouTube.currentPlaybackAuthState(),
+                authState = playbackAuthStateForStream(mediaId),
+                fallbackClient =
+                    YouTube.currentPlaybackAuthState().streamCacheFingerprint
+                        .let { authFingerprint ->
+                            playbackStreamRecoveryTracker.fallbackClient(mediaId, authFingerprint)
+                        },
                 allowModules = false,
             )
         val resolved =
@@ -7908,6 +7869,15 @@ class MusicService :
             .setUri(resolved.url)
             .apply { resolvedMimeType?.let(::setMimeType) }
             .build()
+    }
+
+    private fun playbackAuthStateForStream(mediaId: String): PlaybackAuthState {
+        val authState = YouTube.currentPlaybackAuthState()
+        return if (playbackStreamRecoveryTracker.shouldUseAnonymousFallback(mediaId, authState.streamCacheFingerprint)) {
+            PlaybackAuthState.EMPTY
+        } else {
+            authState
+        }
     }
 
     private fun ResolvedAudioStream.castMimeType(): String? =
@@ -7945,8 +7915,13 @@ class MusicService :
                             quality = if (lowDataModeActive) AudioQuality.LOW else audioQuality,
                             networkMetered = lowDataModeActive,
                             purpose = StreamPurpose.PLAYBACK,
-                            authState = YouTube.currentPlaybackAuthState(),
+                            authState = playbackAuthStateForStream(mediaId),
                             pinnedFormatId = pinnedFormatId,
+                            fallbackClient =
+                                YouTube.currentPlaybackAuthState().streamCacheFingerprint
+                                    .let { authFingerprint ->
+                                        playbackStreamRecoveryTracker.fallbackClient(mediaId, authFingerprint)
+                                    },
                             allowModules = false,
                         ),
                     ).also { resolved ->
@@ -8142,7 +8117,9 @@ class MusicService :
 
     private fun createMediaSourceFactory(): androidx.media3.exoplayer.source.MediaSource.Factory =
         ModuleMediaSourceFactory(
-            delegate = DefaultMediaSourceFactory(createDataSourceFactory(), DefaultExtractorsFactory()),
+            delegate =
+                DefaultMediaSourceFactory(createDataSourceFactory(), DefaultExtractorsFactory())
+                    .setLoadErrorHandlingPolicy(StreamLoadErrorHandlingPolicy()),
             resolver = moduleAudio,
             bindings = moduleBindings,
             storage = moduleStorage,

@@ -7,6 +7,7 @@
 
 package moe.rukamori.archivetune.viewmodels
 
+import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
@@ -23,8 +24,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.appicon.AppIconCatalog
+import moe.rukamori.archivetune.appicon.CreateCustomAppIconShortcutUseCase
 import moe.rukamori.archivetune.appicon.LoadAppIconsUseCase
 import moe.rukamori.archivetune.appicon.SelectAppIconUseCase
+import timber.log.Timber
 import javax.inject.Inject
 
 sealed interface IconScreenState {
@@ -44,6 +47,10 @@ sealed interface IconScreenState {
 sealed interface IconScreenEffect {
     data class OpenUri(
         val uri: String,
+    ) : IconScreenEffect
+
+    data class ShowMessage(
+        @StringRes val messageResId: Int,
     ) : IconScreenEffect
 }
 
@@ -94,6 +101,7 @@ class IconViewModel
     constructor(
         private val loadAppIcons: LoadAppIconsUseCase,
         private val selectAppIcon: SelectAppIconUseCase,
+        private val createCustomAppIconShortcut: CreateCustomAppIconShortcutUseCase,
     ) : ViewModel() {
         private val _state = MutableStateFlow<IconScreenState>(IconScreenState.Loading)
         val state: StateFlow<IconScreenState> = _state.asStateFlow()
@@ -103,6 +111,7 @@ class IconViewModel
 
         private var loadJob: Job? = null
         private var selectionJob: Job? = null
+        private var customShortcutJob: Job? = null
         private var catalogIcons: List<AppIconUiModel> = emptyList()
         private var searchQuery: String = ""
         private var sortOrder: AppIconSortOrder = AppIconSortOrder.NEW_ADDED
@@ -134,6 +143,22 @@ class IconViewModel
                         throw error
                     } catch (_: Exception) {
                         _state.value = IconScreenState.Error(R.string.app_icon_change_failed)
+                    }
+                }
+        }
+
+        fun createCustomShortcut(imageUri: Uri) {
+            if (customShortcutJob?.isActive == true) return
+            customShortcutJob =
+                viewModelScope.launch {
+                    try {
+                        createCustomAppIconShortcut(imageUri)
+                        _effects.emit(IconScreenEffect.ShowMessage(R.string.app_icon_custom_shortcut_requested))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Timber.tag("IconViewModel").e(error, "Failed to request a custom home-screen shortcut")
+                        _effects.emit(IconScreenEffect.ShowMessage(R.string.app_icon_custom_shortcut_failed))
                     }
                 }
         }

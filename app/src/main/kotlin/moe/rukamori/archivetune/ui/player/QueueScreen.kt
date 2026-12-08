@@ -111,7 +111,9 @@ fun QueueScreen(
         }
         return
     }
-    BackHandler(enabled = visible && model.selectionCount > 0) { onAction(QueueAction.ClearSelection) }
+    BackHandler(enabled = visible && (model.selectionCount > 0 || model.reordering)) {
+        if (model.reordering) onAction(QueueAction.ToggleReorder) else onAction(QueueAction.ClearSelection)
+    }
     BoxWithConstraints(modifier.fillMaxSize().background(background)) {
         val scrollingHeader = maxHeight < 560.dp || LocalDensity.current.fontScale >= 1.5f
         val currentIndex = remember(model.entries) { model.entries.values.indexOfFirst { it.current } }
@@ -176,14 +178,15 @@ fun QueueScreen(
                             LaunchedEffect(swipe.currentValue) {
                                 if (swipe.currentValue != SwipeToDismissBoxValue.Settled) onAction(QueueAction.Remove(entry.id))
                             }
-                            val handle = if (model.locked) Modifier else Modifier.draggableHandle()
+                            val canReorder = !model.locked || model.reordering
+                            val handle = if (canReorder) Modifier.draggableHandle() else Modifier
                             val previousId = model.entries.values.getOrNull(index - 1)?.id
                             val nextId = model.entries.values.getOrNull(index + 1)?.id
                             val playing = entry.current && model.playing
                             val liked = entry.current && model.liked
                             val selecting = model.selectionCount > 0
-                            val controls = remember(playing, liked, model.locked, selecting, previousId, nextId) {
-                                QueueRowControls(playing, liked, model.locked, selecting, previousId, nextId)
+                            val controls = remember(playing, liked, model.locked, model.reordering, canReorder, selecting, previousId, nextId) {
+                                QueueRowControls(playing, liked, model.locked, model.reordering, canReorder, selecting, previousId, nextId)
                             }
                             val groupIndex = when {
                                 entry.current -> 0
@@ -199,7 +202,7 @@ fun QueueScreen(
                             val content: @Composable () -> Unit = remember(entry, groupIndex, groupCount, controls, dragging, pureBlack, visible, onAction, handle) {
                                 { QueueSongRow(entry, groupIndex, groupCount, controls, dragging, pureBlack, visible, onAction, handle) }
                             }
-                            if (model.locked || model.selectionCount > 0 || dragging) content()
+                            if (model.locked || model.reordering || model.selectionCount > 0 || dragging) content()
                             else SwipeToDismissBox(
                                 state = swipe,
                                 backgroundContent = {
@@ -231,6 +234,8 @@ private data class QueueRowControls(
     val playing: Boolean,
     val liked: Boolean,
     val locked: Boolean,
+    val reordering: Boolean,
+    val canReorder: Boolean,
     val selecting: Boolean,
     val previousId: String?,
     val nextId: String?,
@@ -263,9 +268,9 @@ private fun QueueSongRow(
     val moveUp = stringResource(R.string.queue_move_up)
     val moveDown = stringResource(R.string.queue_move_down)
     val reorderDescription = stringResource(R.string.queue_reorder)
-    val accessibility = remember(controls.locked, controls.previousId, controls.nextId, entry.id, onAction, moveUp, moveDown) {
+    val accessibility = remember(controls.canReorder, controls.previousId, controls.nextId, entry.id, onAction, moveUp, moveDown) {
         buildList {
-            if (!controls.locked) {
+            if (controls.canReorder) {
                 controls.previousId?.let { id ->
                     add(CustomAccessibilityAction(moveUp) {
                         onAction(QueueAction.Drag(entry.id, id))
@@ -286,8 +291,8 @@ private fun QueueSongRow(
     val shapes = ListItemDefaults.segmentedShapes(index = index, count = count)
     SegmentedListItem(
         selected = entry.selected,
-        onClick = click,
-        onLongClick = select,
+        onClick = { if (!controls.reordering) click() },
+        onLongClick = if (controls.reordering) null else select,
         onLongClickLabel = stringResource(R.string.queue_select_song),
         shapes = shapes,
         verticalAlignment = Alignment.CenterVertically,
@@ -296,7 +301,7 @@ private fun QueueSongRow(
         colors = ListItemDefaults.segmentedColors(containerColor = container),
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!controls.locked) {
+                if (controls.canReorder) {
                     Box(
                         modifier = handle.size(48.dp).semantics { contentDescription = reorderDescription },
                         contentAlignment = Alignment.Center,
@@ -328,7 +333,9 @@ private fun QueueSongRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (controls.selecting) {
+                if (controls.reordering) {
+                    Unit
+                } else if (controls.selecting) {
                     Checkbox(checked = entry.selected, onCheckedChange = { select() })
                 } else {
                     if (entry.current) {

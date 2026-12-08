@@ -65,6 +65,7 @@ data class QueueUiModel(
     val createPlaylistDialog: Boolean = false,
     val savingPlaylist: Boolean = false,
     val playlistName: String = "",
+    val reordering: Boolean = false,
 )
 
 @Immutable
@@ -90,6 +91,7 @@ sealed interface QueueAction {
     data object ToggleRepeat : QueueAction
     data object ToggleAutoplay : QueueAction
     data object ToggleLock : QueueAction
+    data object ToggleReorder : QueueAction
     data object ToggleLike : QueueAction
     data object ToggleOverflow : QueueAction
     data object Clear : QueueAction

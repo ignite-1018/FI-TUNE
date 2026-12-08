@@ -23,6 +23,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -40,6 +42,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -47,8 +50,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -686,21 +687,30 @@ fun AodPlayerScreen(
                 exit = fadeOut(tween(300)),
             ) {
                 if (showProgress) {
-                    AodSliderSection(
-                        position = position,
-                        duration = duration,
-                        sliderPosition = sliderPosition,
-                        accentColor = accentColor,
-                        showTimeLabels = showTimeLabels,
-                        onSeek = {
-                            resetInteraction()
-                            onSeek(it)
-                        },
-                        onSeekFinished = {
-                            resetInteraction()
-                            onSeekFinished()
-                        },
-                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .aodGlassSurface()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        AodSliderSection(
+                            isPlaying = isPlaying,
+                            position = position,
+                            duration = duration,
+                            sliderPosition = sliderPosition,
+                            accentColor = accentColor,
+                            showTimeLabels = showTimeLabels,
+                            onSeek = {
+                                resetInteraction()
+                                onSeek(it)
+                            },
+                            onSeekFinished = {
+                                resetInteraction()
+                                onSeekFinished()
+                            },
+                        )
+                    }
                 }
             }
 
@@ -709,26 +719,34 @@ fun AodPlayerScreen(
                 enter = fadeIn(tween(300)),
                 exit = fadeOut(tween(300)),
             ) {
-                AodControls(
-                    isPlaying = isPlaying,
-                    canSkipPrevious = canSkipPrevious,
-                    canSkipNext = canSkipNext,
-                    controlStyle = controlStyle,
-                    controlSize = controlSize.coerceIn(52f, 84f),
-                    accentColor = accentColor,
-                    onPlayPause = {
-                        resetInteraction()
-                        onPlayPause()
-                    },
-                    onSkipPrevious = {
-                        resetInteraction()
-                        onSkipPrevious()
-                    },
-                    onSkipNext = {
-                        resetInteraction()
-                        onSkipNext()
-                    },
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .aodGlassSurface()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    AodControls(
+                        isPlaying = isPlaying,
+                        canSkipPrevious = canSkipPrevious,
+                        canSkipNext = canSkipNext,
+                        controlStyle = controlStyle,
+                        controlSize = controlSize.coerceIn(52f, 84f),
+                        accentColor = accentColor,
+                        onPlayPause = {
+                            resetInteraction()
+                            onPlayPause()
+                        },
+                        onSkipPrevious = {
+                            resetInteraction()
+                            onSkipPrevious()
+                        },
+                        onSkipNext = {
+                            resetInteraction()
+                            onSkipNext()
+                        },
+                    )
+                }
             }
 
             AnimatedVisibility(
@@ -768,8 +786,30 @@ fun AodPlayerScreen(
     }
 }
 
+private fun Modifier.aodGlassSurface(): Modifier {
+    val shape = RoundedCornerShape(24.dp)
+    return this
+        .clip(shape)
+        .background(
+            Brush.verticalGradient(
+                colors =
+                    listOf(
+                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.07f),
+                        Color.White.copy(alpha = 0.035f),
+                    ),
+            ),
+        )
+        .border(
+            width = 1.dp,
+            color = Color.White.copy(alpha = 0.2f),
+            shape = shape,
+        )
+}
+
 @Composable
 private fun AodSliderSection(
+    isPlaying: Boolean,
     position: Long,
     duration: Long,
     sliderPosition: Long?,
@@ -780,34 +820,46 @@ private fun AodSliderSection(
 ) {
     val seekEnabled = duration > 0L && duration != C.TIME_UNSET
     val displayPosition = sliderPosition ?: position
-    val sliderValue =
-        remember(displayPosition, seekEnabled) {
-            if (seekEnabled) displayPosition.toFloat() else 0f
+    val (smoothProgressFraction, displayedPosition) =
+        rememberSmoothProgress(
+            isPlayingProvider = { isPlaying },
+            currentPositionProvider = { sliderPosition ?: position },
+            totalDuration = if (seekEnabled) duration else 0L,
+            isVisible = seekEnabled,
+        )
+    val positionText =
+        remember(displayPosition, displayedPosition.value) {
+            makeTimeString(if (sliderPosition != null) displayPosition else displayedPosition.value)
         }
-    val positionText = remember(displayPosition) { makeTimeString(displayPosition) }
     val durationText =
         remember(duration, seekEnabled) {
             if (seekEnabled) makeTimeString(duration) else ""
         }
-    val sliderColors =
-            SliderDefaults.colors(
-                thumbColor = accentColor,
-                activeTrackColor = accentColor,
-                inactiveTrackColor = White30,
-                disabledThumbColor = White30,
-                disabledActiveTrackColor = White30,
-                disabledInactiveTrackColor = White15,
-            )
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
-            value = sliderValue,
-            onValueChange = { onSeek(it.toLong()) },
+        WavySliderExpressive(
+            value = {
+                if (!seekEnabled) {
+                    0f
+                } else if (sliderPosition != null) {
+                    (sliderPosition.toFloat() / duration).coerceIn(0f, 1f)
+                } else {
+                    smoothProgressFraction.value
+                }
+            },
+            onValueChange = { fraction -> onSeek((fraction * duration).toLong()) },
             onValueChangeFinished = onSeekFinished,
-            valueRange = 0f..(if (seekEnabled) duration.toFloat() else 1f),
             enabled = seekEnabled,
-            colors = sliderColors,
-            modifier = Modifier.fillMaxWidth(),
+            activeTrackColor = accentColor,
+            inactiveTrackColor = White15,
+            thumbColor = accentColor,
+            isPlaying = isPlaying,
+            isVisible = seekEnabled,
+            strokeWidth = 5.dp,
+            thumbRadius = 7.dp,
+            trackEdgePadding = 8.dp,
+            semanticsLabel = stringResource(R.string.aod_playback_position),
+            modifier = Modifier.fillMaxWidth().height(36.dp),
         )
         if (showTimeLabels) {
             Row(

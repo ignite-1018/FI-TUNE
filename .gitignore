@@ -3,6 +3,10 @@
 *.ap_
 *.aab
 
+# Local Discord Social SDK download
+DiscordSocialSdk-*/
+DiscordSocialSdk-*.zip
+
 # Files for the ART/Dalvik VM
 *.dex
 

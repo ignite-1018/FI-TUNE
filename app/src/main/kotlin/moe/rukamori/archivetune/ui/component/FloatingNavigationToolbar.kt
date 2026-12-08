@@ -53,6 +53,7 @@ import moe.rukamori.archivetune.constants.NavigationBarBackgroundStyle
 import moe.rukamori.archivetune.constants.NavigationBarHeight
 import moe.rukamori.archivetune.constants.NavigationBarMaxWidth
 import moe.rukamori.archivetune.constants.NavigationBarMode
+import moe.rukamori.archivetune.ui.theme.LocalLiquidGlassEnabled
 import moe.rukamori.archivetune.ui.screens.Screens
 
 private val NavigationItemsMaxWidth = 360.dp
@@ -85,6 +86,7 @@ fun FloatingNavigationToolbar(
     }
     val miniPlayerProximity =
         if (navigationBarMode == NavigationBarMode.CONNECTED) miniPlayerProximityProvider() else 0f
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     val navigationShape =
         remember(miniPlayerProximity) {
             RoundedCornerShape(
@@ -135,6 +137,11 @@ fun FloatingNavigationToolbar(
                             hazeState = hazeState,
                             shape = navigationShape,
                             pureBlack = pureBlack,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (liquidGlassEnabled && backgroundStyle == NavigationBarBackgroundStyle.THEME) {
+                        LiquidGlassBackground(
+                            shape = navigationShape,
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else if (backgroundStyle != NavigationBarBackgroundStyle.THEME) {

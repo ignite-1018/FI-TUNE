@@ -93,6 +93,7 @@ val AodTrueAmbientModeKey = booleanPreferencesKey("aodTrueAmbientMode")
 val AodAutoStartScreenOffKey = booleanPreferencesKey("aodAutoStartScreenOff")
 val SeekExtraSeconds = booleanPreferencesKey("seekExtraSeconds")
 val DisableBlurKey = booleanPreferencesKey("disableBlur")
+val LiquidGlassEnabledKey = booleanPreferencesKey("liquidGlassEnabled")
 val BlurRadiusKey = floatPreferencesKey("blurRadius")
 
 // Backdrop blur for detail pages
@@ -921,6 +922,8 @@ val AutomaticUpdateCheckKey = booleanPreferencesKey("automaticUpdateCheck")
 val EnableUpdateNotificationKey = booleanPreferencesKey("enableUpdateNotification")
 val LastUpdateCheckKey = longPreferencesKey("lastUpdateCheck")
 val LastNotifiedVersionKey = stringPreferencesKey("lastNotifiedVersion")
+val UpdatePromptShownVersionKey = stringPreferencesKey("updatePromptShownVersion")
+val UpdatePromptSnoozedUntilKey = longPreferencesKey("updatePromptSnoozedUntil")
 
 val GitHubContributorsEtagKey = stringPreferencesKey("github_contributors_etag")
 val GitHubContributorsJsonKey = stringPreferencesKey("github_contributors_json")

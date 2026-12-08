@@ -80,6 +80,7 @@ import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -223,6 +224,7 @@ import moe.rukamori.archivetune.constants.MiniPlayerLastAnchorKey
 import moe.rukamori.archivetune.constants.NavigationBarAnimationSpec
 import moe.rukamori.archivetune.constants.NavigationBarBackgroundStyle
 import moe.rukamori.archivetune.constants.NavigationBarBackgroundStyleKey
+import moe.rukamori.archivetune.constants.LiquidGlassEnabledKey
 import moe.rukamori.archivetune.constants.NavigationBarBottomPadding
 import moe.rukamori.archivetune.constants.NavigationBarHeight
 import moe.rukamori.archivetune.constants.NavigationBarHorizontalPadding
@@ -239,6 +241,8 @@ import moe.rukamori.archivetune.constants.SYSTEM_DEFAULT
 import moe.rukamori.archivetune.constants.SearchSource
 import moe.rukamori.archivetune.constants.SearchSourceKey
 import moe.rukamori.archivetune.constants.StopMusicOnTaskClearKey
+import moe.rukamori.archivetune.constants.UpdatePromptShownVersionKey
+import moe.rukamori.archivetune.constants.UpdatePromptSnoozedUntilKey
 import moe.rukamori.archivetune.constants.UseSystemFontKey
 import moe.rukamori.archivetune.db.MusicDatabase
 import moe.rukamori.archivetune.db.entities.Album
@@ -264,6 +268,7 @@ import moe.rukamori.archivetune.playback.DownloadUtil
 import moe.rukamori.archivetune.playback.MusicService
 import moe.rukamori.archivetune.playback.MusicService.MusicBinder
 import moe.rukamori.archivetune.playback.PlayerConnection
+import moe.rukamori.archivetune.discord.DiscordSocialSdkBridge
 import moe.rukamori.archivetune.playback.queues.ListQueue
 import moe.rukamori.archivetune.playback.queues.LocalAlbumRadio
 import moe.rukamori.archivetune.playback.queues.Queue
@@ -512,7 +517,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        registerAodScreenOffReceiver()
         isMusicServiceBound =
             bindService(
                 Intent(this, MusicService::class.java),
@@ -536,7 +540,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        unregisterAodScreenOffReceiver()
         if (!isMusicServiceBound || playerConnection?.aodModeEnabled?.value == true) {
             super.onStop()
             return
@@ -546,6 +549,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        unregisterAodScreenOffReceiver()
         aodPreferenceReadJob?.cancel()
         aodPreferenceReadJob = null
         super.onDestroy()
@@ -586,6 +590,10 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerAodScreenOffReceiver()
+        if (BuildConfig.DISCORD_SOCIAL_SDK_AVAILABLE) {
+            DiscordSocialSdkBridge.setEngineActivity(this)
+        }
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -728,6 +736,8 @@ class MainActivity : ComponentActivity() {
                         .MenuState()
                 }
             val releaseNotesState = remember { mutableStateOf<String?>(null) }
+            var pauseUpdateRemindersForMonth by rememberSaveable { mutableStateOf(false) }
+            val updatePromptScope = rememberCoroutineScope()
             val updateSheetContent: @Composable ColumnScope.() -> Unit = {
                 // receiver: ColumnScope
                 Text(
@@ -780,6 +790,43 @@ class MainActivity : ComponentActivity() {
 
                 Spacer(Modifier.height(12.dp))
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = pauseUpdateRemindersForMonth,
+                        onCheckedChange = { checked ->
+                            pauseUpdateRemindersForMonth = checked
+                            updatePromptScope.launch {
+                                dataStore.edit { preferences ->
+                                    if (checked) {
+                                        preferences[UpdatePromptSnoozedUntilKey] =
+                                            System.currentTimeMillis() + 30.days.inWholeMilliseconds
+                                        preferences.remove(UpdatePromptShownVersionKey)
+                                    } else {
+                                        preferences.remove(UpdatePromptSnoozedUntilKey)
+                                        preferences[UpdatePromptShownVersionKey] = latestVersionName
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    Text(
+                        text = stringResource(R.string.pause_update_reminders_for_month),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                TextButton(
+                    onClick = { bottomSheetPageState.dismiss() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.not_now))
+                }
+
                 androidx.compose.material3.Button(
                     onClick = {
                         bottomSheetPageState.dismiss()
@@ -795,11 +842,23 @@ class MainActivity : ComponentActivity() {
             }
 
             // fetch release notes and show sheet when a new version is detected
-            LaunchedEffect(latestVersionName) {
+            LaunchedEffect(latestVersionName, updateSettings?.automaticChecksEnabled) {
                 if (
                     BuildConfig.UPDATER_AVAILABLE &&
+                    updateSettings?.automaticChecksEnabled == true &&
                     Updater.isUpdateAvailable(latestVersionName, BuildConfig.VERSION_NAME)
                 ) {
+                    val preferences =
+                        withContext(Dispatchers.IO) {
+                            dataStore.data.first()
+                        }
+                    if (
+                        preferences[UpdatePromptSnoozedUntilKey]?.let { it > System.currentTimeMillis() } == true ||
+                        preferences[UpdatePromptShownVersionKey] == latestVersionName
+                    ) {
+                        return@LaunchedEffect
+                    }
+
                     val releaseNotesResult = Updater.getLatestReleaseNotes()
                     releaseNotesResult
                         .onSuccess {
@@ -808,6 +867,7 @@ class MainActivity : ComponentActivity() {
                             releaseNotesState.value = null
                         }
 
+                    dataStore.edit { it[UpdatePromptShownVersionKey] = latestVersionName }
                     bottomSheetPageState.show(updateSheetContent)
                 }
             }
@@ -830,6 +890,7 @@ class MainActivity : ComponentActivity() {
                 }
             val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
             val pureBlack = pureBlackEnabled && useDarkTheme
+            val liquidGlassEnabled by rememberPreference(LiquidGlassEnabledKey, defaultValue = true)
 
             val customThemeSeedPalette =
                 remember(customThemeColorValue) {
@@ -926,6 +987,7 @@ class MainActivity : ComponentActivity() {
                 themeColor = themeColor,
                 seedPalette = if (!enableDynamicTheme) customThemeSeedPalette else null,
                 disableAnimations = disableAnimations,
+                liquidGlassEnabled = liquidGlassEnabled,
                 fontPreference = fontPreference,
                 customFontUri = customFontUri,
             ) {
@@ -1924,7 +1986,7 @@ class MainActivity : ComponentActivity() {
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                                             // app icon
                                                             Icon(
-                                                                painter = painterResource(R.drawable.about_appbar),
+                                                                painter = painterResource(R.drawable.fi_tune_header_icon),
                                                                 contentDescription = null,
                                                                 modifier =
                                                                     Modifier

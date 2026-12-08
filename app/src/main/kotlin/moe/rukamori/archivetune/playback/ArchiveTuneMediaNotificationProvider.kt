@@ -8,8 +8,10 @@
 package moe.rukamori.archivetune.playback
 
 import android.app.PendingIntent
+import android.app.Notification
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.annotation.DrawableRes
 import androidx.media3.common.util.UnstableApi
@@ -69,6 +71,9 @@ class ArchiveTuneMediaNotificationProvider(
 
     private fun decorate(mediaNotification: MediaNotification): MediaNotification {
         val notification = mediaNotification.notification
+        notification.category = Notification.CATEGORY_TRANSPORT
+        notification.visibility = Notification.VISIBILITY_PUBLIC
+        notification.color = Color.rgb(244, 44, 64)
         notification.deleteIntent?.let { originalDeleteIntent ->
             notification.deleteIntent =
                 PendingIntent.getService(
