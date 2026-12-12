@@ -340,6 +340,7 @@ jobs:
           exit 1
 
       - name: Sign APK
+        if: matrix.distribution == 'gms'
         uses: ilharp/sign-android-release@v2.0.0
         with:
           releaseDir: ${{ steps.release_dir.outputs.release_dir }}/
@@ -355,16 +356,22 @@ jobs:
           set -euo pipefail
           RELEASE_DIR="${{ steps.release_dir.outputs.release_dir }}"
           mkdir -p "$RELEASE_DIR/out"
-          mapfile -t SIGNED_APKS < <(
-            find "$RELEASE_DIR" -maxdepth 1 -type f \
-              \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" \)
-          )
-          if [ "${#SIGNED_APKS[@]}" -ne 1 ]; then
-            echo "Expected exactly one signed APK in $RELEASE_DIR, found ${#SIGNED_APKS[@]}"
+          if [ "${{ matrix.distribution }}" = "gms" ]; then
+            mapfile -t APKS < <(
+              find "$RELEASE_DIR" -maxdepth 1 -type f \
+                \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" \)
+            )
+          else
+            mapfile -t APKS < <(
+              find "$RELEASE_DIR" -maxdepth 1 -type f -name "*.apk"
+            )
+          fi
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "Expected exactly one APK in $RELEASE_DIR, found ${#APKS[@]}"
             find "$RELEASE_DIR" -maxdepth 2 -type f -print || true
             exit 1
           fi
-          APK="${SIGNED_APKS[0]}"
+          APK="${APKS[0]}"
           mv "$APK" "$RELEASE_DIR/out/${{ steps.variant.outputs.apk_name }}"
 
       - name: Upload APK
@@ -375,7 +382,7 @@ jobs:
 
   create-release:
     needs: [check-version, reproducibility, build]
-    if: needs.check-version.outputs.version_changed == 'true'
+    if: github.event_name == 'push' && needs.check-version.outputs.version_changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
